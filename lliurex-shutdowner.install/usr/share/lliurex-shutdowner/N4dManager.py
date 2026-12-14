@@ -10,12 +10,12 @@ class N4dManager:
 	
 	def __init__(self):
 
-		self.debug=False
-		self.adiServer="/usr/bin/natfree-adi"
-		self.adiClient="/usr/bin/natfree-tie"
-		self.detectedClients=0
-		self.standAlone=False
-		self.isClient=False
+		self.debug = False
+		self.detectedClients = 0
+		self.standAlone = False
+		self.isAdi = False
+		self.isClient = False
+		self._check_flavour()
 		self.isStandaloneMode()
 
 	#def init
@@ -29,9 +29,9 @@ class N4dManager:
 		
 	def setServer(self,ticket,passwd):
 
-		ticket=ticket.replace('##U+0020##',' ')
-		tk=n4d.client.Ticket(ticket)
-		self.client=n4d.client.Client(ticket=tk)
+		ticket = ticket.replace('##U+0020##',' ')
+		tk = n4d.client.Ticket(ticket)
+		self.client = n4d.client.Client(ticket=tk)
 		
 		if not self.isClient:
 			return True
@@ -39,13 +39,14 @@ class N4dManager:
 		if 'https://localhost' in ticket:
 			return False
 		
-		localUser=ticket.split(' ')[2]
-		self.localClient=n4d.client.Client("https://localhost:9779",localUser,passwd)
+		localUser = ticket.split(' ')[2]
+		tmpClient = n4d.client.Client("https://127.0.0.1:9779",localUser,"")
 		
 		try:
-			local_t=self.localClient.get_ticket()
-			self.localClient=n4d.client.Client(ticket=local_t)
+			n4dTicket = tmpClient.create_ticket()
+			self.localClient = n4d.client.Client(ticket=n4dTicket)
 		except Exception as e:
+			print(f"Unable to set local n4d server:{e}")
 			pass
 
 		return True
@@ -54,13 +55,13 @@ class N4dManager:
 	
 	def loadInfo(self):
 
-		ret=self.getShutdownerValues()
+		ret = self.getShutdownerValues()
 
 		if ret:
 			if not self.standAlone:
 				self.getClientList()
-				t=threading.Thread(target=self.updateClientListThread)
-				t.daemon=True
+				t = threading.Thread(target=self.updateClientListThread)
+				t.daemon = True
 				t.start()
 
 		return ret
@@ -70,7 +71,7 @@ class N4dManager:
 	def getShutdownerValues(self):
 		
 		try:
-			self.shutdownerVar=self.client.get_variable("SHUTDOWNER")
+			self.shutdownerVar = self.client.get_variable("SHUTDOWNER")
 			return True
 		except Exception as e:
 			return False
@@ -100,7 +101,7 @@ class N4dManager:
 		if not hasattr(self,"shutdownerVar") or self.shutdownerVar is None:
 			return None
 		
-		serverCron=self.shutdownerVar.get("server_cron")
+		serverCron = self.shutdownerVar.get("server_cron")
 		if not isinstance(serverCron,dict):
 			return None
 		
@@ -110,15 +111,15 @@ class N4dManager:
 
 	def getClientList(self):
 		
-		count=0
+		count = 0
 		try:
 			self.client.ShutdownerManager.manual_client_list_check()
-			ret=self.client.get_client_list()
+			ret = self.client.get_client_list()
 			
 			if isinstance(ret,dict):
 				for clientData in ret.values():
 					if isinstance(clientData,dict) and clientData.get("missed_pings",0)<1:
-						count+=1
+						count += 1
 		except Exception as e:
 			pass
 			
@@ -136,7 +137,7 @@ class N4dManager:
 	
 	def setShutdownerValues(self,newVar):
 		
-		self.shutdownerVar=newVar
+		self.shutdownerVar = newVar
 		try:
 			self.client.ShutdownerManager.save_variable(self.shutdownerVar)
 		except Exception as e:
@@ -153,16 +154,10 @@ class N4dManager:
 	
 	def isStandaloneMode(self):
 
-		self.standAlone=False
-		self.isClient=False
+		self.standAlone = False
 
-		if os.path.exists(self.adiServer):
+		if self.isAdi or self.isClient:
 			return self.standAlone
-
-		if os.path.exists(self.adiClient):
-			if self._checkConnectionWithADI():
-				self.isClient=True
-				return self.standAlone
 		
 		self.standAlone=True
 
@@ -173,7 +168,7 @@ class N4dManager:
 	def isServerShut(self):
 
 		try:
-			ret=self.client.ShutdownerManager.is_server_shutdown_enabled()
+			ret = self.client.ShutdownerManager.is_server_shutdown_enabled()
 			return {"status":ret.get('status'),"data":ret.get('custom_shutdown')}
 		except:
 			return {"status":False,"data":""}
@@ -183,13 +178,13 @@ class N4dManager:
 	def isClientShutdownOverride(self):
 
 		if not self.isClient:
-			self.isShutdownOverrideEnabled=False
+			self.isShutdownOverrideEnabled = False
 			return self.isShutdownOverrideEnabled
  
 		try:
-			self.isShutdownOverrideEnabled=self.localClient.ShutdownerClient.is_shutdown_override_enabled()
+			self.isShutdownOverrideEnabled = self.localClient.ShutdownerClient.is_shutdown_override_enabled()
 		except Exception as e:
-			self.isShutdownOverrideEnabled=False
+			self.isShutdownOverrideEnabled = False
 
 		return self.isShutdownOverrideEnabled
 
@@ -197,13 +192,13 @@ class N4dManager:
 
 	def switchOverrideShutdown(self,value):
 
-		ret=False
-		action="Enable" if value else "Disable"
+		ret = False
+		action = "Enable" if value else "Disable"
 
-		if value==self.isShutdownOverrideEnabled:
+		if value == self.isShutdownOverrideEnabled:
 			return {"action":action,"status":ret}
 		try:
-			ret=self.localClient.ShutdownerClient.enable_override_shutdown() if value else self.localClient.ShutdownerClient.disable_override_shutdown()
+			ret = self.localClient.ShutdownerClient.enable_override_shutdown() if value else self.localClient.ShutdownerClient.disable_override_shutdown()
 
 		except Exception as e:
 			pass
@@ -212,17 +207,30 @@ class N4dManager:
 			
 	#def switchOverrideShutdown
 	
-	def _checkConnectionWithADI(self):
+	def _check_flavour(self):
+
+		self.isAdi = False
+		self.isClient = False
 
 		try:
-			context=ssl._create_unverified_context()
-			client=n4dclient.ServerProxy('https://server:9779',context=context,allow_none=True)
-			test=client.is_cron_enabled('','ShutdownerManager')
-			return True
-		except Exception as e:
-			return False
+			result = subprocess.run(
+				['lliurex-version', '-v'],
+				stdout=subprocess.PIPE,
+				stderr=subprocess.PIPE,
+				text=True,
+				check=True
+			)
 
-	#def _checkConnectionWithADI
+			flavours = [x.strip() for x in result.stdout.split(',') if x.strip()]
+
+			self.isAdi = any('adi' in item or 'pro' in item for item in flavours)
+			
+			if not self.isAdi:
+				self.isClient = any('alu' in item for item in flavours)
+
+		except (subprocess.CalledProcessError, FileNotFoundError) as e:
+			print(f"[lliurex-shutdowner]: Error checking LliureX version: {e}")
 	
-
+	#def _check_flavour
+	
 #class N4dManager
