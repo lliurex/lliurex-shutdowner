@@ -14,8 +14,6 @@ class Tunnel(QObject):
 	def __init__(self):
 
 		QObject.__init__(self)
-		self.adiServer="/usr/bin/natfree-adi"
-		self.adiClient="/usr/bin/natfree-tie"
 		self.clearCache()
 		self.isStandAlone()
 
@@ -23,29 +21,29 @@ class Tunnel(QObject):
 
 	def clearCache(self):
 
-		clear=False
-		userHome=os.path.expanduser("~")
-		versionFile=os.path.join(userHome,".config/lliurex-shutdowner.conf")
-		cachePath1=os.path.join(userHome,".cache/lliurex-shutdowner")
-		cachePath2=os.path.join(userHome,".cache/lliurex-shutdowner-gui.py")
-		cachePath3=os.path.join(userHome,".cache/shutdown-lliurex-dialog.py")
+		clear = False
+		userHome = os.path.expanduser("~")
+		versionFile = os.path.join(userHome,".config/lliurex-shutdowner.conf")
+		cachePath1 = os.path.join(userHome,".cache/lliurex-shutdowner")
+		cachePath2 = os.path.join(userHome,".cache/lliurex-shutdowner-gui.py")
+		cachePath3 = os.path.join(userHome,".cache/shutdown-lliurex-dialog.py")
 
-		installedVersion=self.getPackageVersion()
+		installedVersion = self.getPackageVersion()
 
 		if not os.path.exists(versionFile):
 			with open(versionFile,'w') as fd:
 				fd.write(installedVersion)
 
-			clear=True
+			clear = True
 
 		else:
 			with open(versionFile,'r') as fd:
-				fileVersion=fd.readline()
+				fileVersion = fd.readline()
 
-			if fileVersion!=installedVersion:
+			if fileVersion != installedVersion:
 				with open(versionFile,'w') as fd:
 					fd.write(installedVersion)
-				clear=True
+				clear = True
 		
 		if clear:
 			if os.path.exists(cachePath1):
@@ -59,8 +57,8 @@ class Tunnel(QObject):
 
 	def getPackageVersion(self):
 
-		packageVersionFile="/var/lib/lliurex-shutdowner/version"
-		pkgVersion=""
+		packageVersionFile = "/var/lib/lliurex-shutdowner/version"
+		pkgVersion = ""
 
 		if os.path.exists(packageVersionFile):
 			with open(packageVersionFile,'r') as fd:
@@ -72,49 +70,60 @@ class Tunnel(QObject):
 
 	def isStandAlone(self):
 
-		self._standAlone=False
-		self._isClient=False
-
-		if os.path.exists(self.adiServer):
-			self._standAlone=True
-			return
+		self._standAlone = False
+		self._isClient = False
+		isDesktop = False
 
 		try:
-			result=subprocess.check_output(['lliurex-version', '-v'],text=True)
-			flavours=[x.strip() for x in result.split(",")]
-		except (subprocess.CalledProcessError,FileNotFoundError):
-			self._standAlone=True
+			result = subprocess.run(
+				['lliurex-version', '-v'],
+				stdout=subprocess.PIPE,
+				stderr=subprocess.PIPE,
+				text=True,
+				check=True
+			)
+
+			flavours = [x.strip() for x in result.stdout.split(',') if x.strip()]
+
+			if any('adi' in item or 'pro' in item for item in flavours ):
+				self._standAlone = True
+				return
+
+			if any('alu' in item for item in flavours):
+				self._isClient = True
+				return
+
+			if any('server' in item for item in flavours):
+				return
+
+			if any('client' in item for item in flavours):
+				self._isClient = True
+
+			if any('desktop' in item for item in flavours):
+				isDesktop = True 
+				self._standAlone = True
+
+			if self._isClient and isDesktop:
+				if self._checkConnectionWithServer():
+					self._standAlone = False
+				else:
+					self._isClient = False
+
 			return
 
-		if any('server' in item for item in flavours):
+		except Exception as e:
+			print(f"[lliurex-shutdowner]: Error checking LliureX version: {e}")
+			self._standAlone = True
 			return
-
-		self._isClient=any('client' in item for item in flavours)
-
-		isDesktop=any('desktop' in item for item in flavours)
-			
-		if isDesktop:
-			if os.path.exists(self.adiClient):
-				self._isClient=True
-			else:
-				self._standAlone=True
-
-
-		if self._isClient and isDesktop:
-			if self._checkConnectionWithServer():
-				self._standAlone=False
-			else:
-				self._isClient=False
-				self._standAlone=True
 
 	#def is_StandAlone
 	
 	def _checkConnectionWithServer(self):
 
 		try:
-			context=ssl._create_unverified_context()
-			client=n4dclient.ServerProxy('https://server:9779',context=context,allow_none=True)
-			test=client.is_cron_enabled('','ShutdownerManager')
+			context = ssl._create_unverified_context()
+			client = n4dclient.ServerProxy('https://server:9779',context=context,allow_none=True)
+			test = client.is_cron_enabled('','ShutdownerManager')
 			return True
 		except Exception as e:
 			return False
@@ -133,22 +142,22 @@ class Tunnel(QObject):
 
 	#def _getIsClient	
 
-	standAlone=Property(bool,_getStandAlone,constant=True)
-	isClient=Property(bool,_getIsClient,constant=True)
+	standAlone = Property(bool,_getStandAlone,constant=True)
+	isClient = Property(bool,_getIsClient,constant=True)
 
 	@Slot(str)
 	def on_authenticated(self,passwd):
 		
-		self.passwd=passwd
+		self.passwd = passwd
 	
 	#def on_authenticated
 
 	@Slot(str)
 	def on_ticket(self,ticket):
 
-		ticket=ticket.replace(' ','##U+0020##')
-		passwd=f"'{self.passwd}'" if self._isClient else "None"
-		cmd=["python3","/usr/share/lliurex-shutdowner/lliurex-shutdowner-gui.py",ticket,passwd]
+		ticket = ticket.replace(' ','##U+0020##')
+		passwd = f"'{self.passwd}'" if self._isClient else "None"
+		cmd = ["python3","/usr/share/lliurex-shutdowner/lliurex-shutdowner-gui.py",ticket,passwd]
 		subprocess.Popen(cmd)
 		QApplication.quit()
 
