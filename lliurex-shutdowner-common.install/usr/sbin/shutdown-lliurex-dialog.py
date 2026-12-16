@@ -17,24 +17,22 @@ _=gettext.gettext
 
 class Bridge(QObject):
 
-	timeRemainingChanged=Signal()
+	timeRemainingChanged = Signal()
 
 	def __init__(self,wait_time):
 
 		QObject.__init__(self)
-		self.adiServer="/usr/bin/natfree-adi"
-		self.adiClient="/usr/bin/natfree-tie"
-		self.indicatorColor="#3daee9"
-		self.countdown=int(wait_time)*60
-		self.currentCounter=0
-		self.blockDestroy=True
+		self.indicatorColor = "#3daee9"
+		self.countdown = int(wait_time) * 60
+		self.currentCounter = 0
+		self.blockDestroy = True
 		self.countdownTimer = QTimer(None)
 		self.countdownTimer.timeout.connect(self.updateCountDown)
 
-		if wait_time=="2":
-			self._timeRemaining={"time":"02:00","color":self.indicatorColor}
+		if wait_time == "2":
+			self._timeRemaining = {"time":"02:00","color":self.indicatorColor}
 		else:
-			self._timeRemaining={"time":"01:00","color":self.indicatorColor}
+			self._timeRemaining = {"time":"01:00","color":self.indicatorColor}
 
 		self.clearCache()
 		self.initValues()
@@ -51,7 +49,7 @@ class Bridge(QObject):
 	@timeRemaining.setter
 	def timeRemaining(self,timeRemaining):
 
-		self._timeRemaining=timeRemaining
+		self._timeRemaining = timeRemaining
 		self.timeRemainingChanged.emit()	
 
 	#def timeRemaining
@@ -70,29 +68,29 @@ class Bridge(QObject):
 
 	def clearCache(self):
 
-		clear=False
-		userHome=os.path.expanduser("~")
-		versionFile=os.path.join(userHome,".config/lliurex-shutdowner.conf")
-		cachePath1=os.path.join(userHome,".cache/lliurex-shutdowner")
-		cachePath2=os.path.join(userHome,".cache/lliurex-shutdowner-gui.py")
-		cachePath3=os.path.join(userHome,".cache/shutdown-lliurex-dialog.py")
+		clear = False
+		userHome = os.path.expanduser("~")
+		versionFile = os.path.join(userHome,".config/lliurex-shutdowner.conf")
+		cachePath1 = os.path.join(userHome,".cache/lliurex-shutdowner")
+		cachePath2 = os.path.join(userHome,".cache/lliurex-shutdowner-gui.py")
+		cachePath3 = os.path.join(userHome,".cache/shutdown-lliurex-dialog.py")
 
-		installedVersion=self._getPackageVersion()
+		installedVersion = self._getPackageVersion()
 
 		if not os.path.exists(versionFile):
 			with open(versionFile,'w') as fd:
 				fd.write(installedVersion)
 
-			clear=True
+			clear = True
 
 		else:
 			with open(versionFile,'r') as fd:
-				fileVersion=fd.readline()
+				fileVersion = fd.readline()
 
-			if fileVersion!=installedVersion:
+			if fileVersion != installedVersion:
 				with open(versionFile,'w') as fd:
 					fd.write(installedVersion)
-				clear=True
+				clear = True
 		
 		if clear:
 			if os.path.exists(cachePath1):
@@ -106,12 +104,12 @@ class Bridge(QObject):
 
 	def _getPackageVersion(self):
 
-		packageVersionFile="/var/lib/lliurex-shutdowner/version"
-		pkgVersion=""
+		packageVersionFile = "/var/lib/lliurex-shutdowner/version"
+		pkgVersion = ""
 
 		if os.path.exists(packageVersionFile):
 			with open(packageVersionFile,'r') as fd:
-				pkgVersion=fd.readline()
+				pkgVersion = fd.readline()
 
 		return pkgVersion
 
@@ -119,12 +117,12 @@ class Bridge(QObject):
 
 	def initValues(self):
 		
-		visibleBtn=self._showCancelBtn()
-		warningMsg=_("System will shutdown in a few seconds. Please, save your files")
-		cancelBtnMsg=_("Cancel shutdown")
+		visibleBtn = self._showCancelBtn()
+		warningMsg = _("System will shutdown in a few seconds. Please, save your files")
+		cancelBtnMsg = _("Cancel shutdown")
 
-		self._translateMsg={"msg":warningMsg,"btnMsg":cancelBtnMsg}
-		self._visibleCancelBtn=visibleBtn
+		self._translateMsg = {"msg":warningMsg,"btnMsg":cancelBtnMsg}
+		self._visibleCancelBtn = visibleBtn
 		self.countdownTimer.start(1000)
 	
 	#def init_values
@@ -132,22 +130,23 @@ class Bridge(QObject):
 	def _showCancelBtn(self):
 
 		try:
-			result=subprocess.run(["lliurex-version","-v"],capture_output=True,text=True,check=True).stdout
+			result = subprocess.run(["lliurex-version","-v"],capture_output=True,text=True,check=True).stdout
 		except (subprocess.subprocessError,FileNotFound):
 			return False
 
 		flavours = [ x.strip() for x in result.split(',') ]
 
+		if any('adi' in item or 'pro' in item for item in flavours):
+			return True
+
+		if any('alu' in item for item in flavours):
+			return False
+
 		if any('server' in item for item in flavours):
 			return True
 
-		isClient=any('client' in item for item in flavours)
-		isDesktop=any('desktop' in item for item in flavours)
-
-		if isDesktop:
-			if not os.path.exists(self.adiServer):
-				if os.path.exists(self.adiClient):
-					isClient=True	
+		isClient = any('client' in item for item in flavours)
+		isDesktop = any('desktop' in item for item in flavours)
 				
 		if isClient and isDesktop:
 			if self._checkConnectionWithServer():
@@ -161,9 +160,9 @@ class Bridge(QObject):
 	def _checkConnectionWithServer(self):
 
 		try:
-			context=ssl._create_unverified_context()
-			client=n4dclient.ServerProxy('https://server:9779',context=context,allow_none=True)
-			test=client.is_cron_enabled('','ShutdownerManager')
+			context = ssl._create_unverified_context()
+			client = n4dclient.ServerProxy('https://server:9779',context=context,allow_none=True)
+			test = client.is_cron_enabled('','ShutdownerManager')
 			return True
 		except Exception as e:
 			return False
@@ -172,21 +171,21 @@ class Bridge(QObject):
 
 	def updateCountDown(self):
 
-		self.currentCounter+=1
-		count=self.countdown-self.currentCounter
+		self.currentCounter += 1
+		count = self.countdown - self.currentCounter
 
-		if count>=0:
-			mins,secs=divmod(count,60)
+		if count >= 0:
+			mins,secs = divmod(count,60)
 
-			if count<=10:
-				self.indicatorColor="#ff0000"
+			if count <= 10:
+				self.indicatorColor = "#ff0000"
 
-			self.timeRemaining={"time":f"{mins:02d}:{secs:02d}","color":self.indicatorColor}
+			self.timeRemaining = {"time":f"{mins:02d}:{secs:02d}","color":self.indicatorColor}
 
-			self.blockDestroy=False
+			self.blockDestroy = False
 		else:
 			self.countdownTimer.stop()
-			self.blockDestroy=True
+			self.blockDestroy = True
 
 	#def updateCountDown
 
@@ -206,8 +205,8 @@ class Bridge(QObject):
 
 	#def closed	
 		
-	translateMsg=Property('QVariant',_getTranslateMsg,constant=True)
-	visibleCancelBtn=Property(bool,_getVisibleCancelBtn,constant=True)
+	translateMsg = Property('QVariant',_getTranslateMsg,constant=True)
+	visibleCancelBtn = Property(bool,_getVisibleCancelBtn,constant=True)
 
 #class Bridge
 
@@ -216,8 +215,8 @@ if __name__=="__main__":
 	app = QApplication()
 	engine = QQmlApplicationEngine()
 	engine.clearComponentCache()
-	context=engine.rootContext()
-	bridge=Bridge(sys.argv[1])
+	context = engine.rootContext()
+	bridge = Bridge(sys.argv[1])
 	context.setContextProperty("bridge", bridge)
 
 	url = QUrl("/usr/share/lliurex-shutdowner/rsrc/shutdowner-lliurex-dialog.qml")
